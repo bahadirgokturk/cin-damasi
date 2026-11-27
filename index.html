@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Çin Daması — İki Kişilik Online</title>
+<meta name="theme-color" content="#141925">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,4 62,30 92,30 70,50 92,72 62,72 50,96 38,72 8,72 30,50 8,30 38,30' fill='%23e9d6ad'/%3E%3Ccircle cx='50' cy='38' r='9' fill='%23e5484d'/%3E%3Ccircle cx='50' cy='62' r='9' fill='%233e63dd'/%3E%3C/svg%3E">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#141925; --panel:#1d2433; --line:#2c3549; --text:#eef1f7; --muted:#97a1b6;
+    --red:#e5484d; --blue:#3e7bfa; --gold:#f5c451; --board:#ecdcb8; --hole:#bfa77c;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{display:flex;flex-direction:column;min-height:100dvh}
+  button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 16px;
+    background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  button.primary{background:var(--gold);color:#241a00;border-color:transparent;font-weight:650}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.45;cursor:default}
+  input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+    background:#0f1420;color:var(--text);text-transform:uppercase;letter-spacing:.2em;width:100%}
+  .screen{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px}
+  .screen.on{display:flex}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(420px,100%);
+    display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:28px;letter-spacing:.01em}
+  .sub{color:var(--muted);margin:0}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+  .divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+  .code{font-size:34px;font-weight:700;letter-spacing:.25em;text-align:center;color:var(--gold)}
+  .link{word-break:break-all;font-size:13px;color:var(--muted);text-align:center}
+  .err{color:#ff8a8a;min-height:1.2em;font-size:14px}
+  .spinner{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--gold);border-radius:50%;
+    animation:spin 0.9s linear infinite;display:inline-block;vertical-align:-3px;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* oyun */
+  #game{padding:8px 8px 10px;gap:8px;justify-content:flex-start}
+  .top{width:min(640px,100%);display:flex;gap:8px;align-items:stretch}
+  .chip{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;
+    background:var(--panel);border:2px solid transparent;transition:border-color .2s,box-shadow .2s}
+  .chip.turn{border-color:var(--gold);box-shadow:0 0 0 3px rgba(245,196,81,.15)}
+  .dot{width:16px;height:16px;border-radius:50%;flex:none}
+  .chip b{display:block;font-size:14px}
+  .chip small{color:var(--muted);font-size:12px}
+  .status{width:min(640px,100%);text-align:center;font-weight:600;min-height:1.4em}
+  .status.mine{color:var(--gold)}
+  .banner{width:min(640px,100%);text-align:center;font-size:13px;padding:6px 10px;border-radius:10px;
+    background:#3a2a12;color:#ffd38a;display:none}
+  .banner.on{display:block}
+  .boardwrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;position:relative}
+  svg#board{width:min(100%,calc(100dvh - 190px));height:auto;max-height:calc(100dvh - 190px);touch-action:manipulation;user-select:none}
+  .hole{fill:var(--hole)}
+  .hit{fill:transparent;cursor:default}
+  .dest{fill:rgba(245,196,81,.35);stroke:var(--gold);stroke-width:1.6;cursor:pointer;animation:pulse 1.1s ease-in-out infinite}
+  @keyframes pulse{50%{fill:rgba(245,196,81,.6)}}
+  .pc{transition:transform .17s ease-in-out}
+  .pc.mov{cursor:pointer}
+  .pc.sel .ring{stroke:var(--gold);stroke-width:2.4}
+  .ring{fill:none;stroke:transparent}
+  .lastpath{fill:none;stroke:rgba(30,30,30,.35);stroke-width:1.6;stroke-dasharray:3 3;stroke-linecap:round}
+  .lastfrom{fill:none;stroke:rgba(30,30,30,.45);stroke-width:1.3}
+  .bottom{width:min(640px,100%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .bottom button{padding:9px 12px;font-size:14px}
+  .emo{font-size:20px;padding:6px 10px!important}
+  .float{position:absolute;font-size:56px;pointer-events:none;animation:rise 1.8s ease-out forwards}
+  @keyframes rise{0%{transform:translateY(20px) scale(.6);opacity:0}15%{opacity:1;transform:translateY(0) scale(1.1)}
+    100%{transform:translateY(-120px) scale(1);opacity:0}}
+  .overlay{position:fixed;inset:0;background:rgba(8,10,16,.72);display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+  .overlay.on{display:flex}
+  .rules{max-height:80dvh;overflow:auto}
+  .rules h3{margin:14px 0 4px;font-size:16px;color:var(--gold)}
+  .rules p,.rules li{color:#d6dbe6;margin:4px 0}
+  .rules ul{padding-left:20px;margin:4px 0}
+  .win{font-size:26px;font-weight:700;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- ANA MENU -->
+<section class="screen on" id="menu">
+  <div class="card">
+    <h1>Çin Daması</h1>
+    <p class="sub">İki kişilik, telefondan ya da bilgisayardan online oyna.</p>
+    <button class="primary" id="btnCreate">Oda kur ve arkadaşını davet et</button>
+    <div class="divider">ya da odaya katıl</div>
+    <div class="row">
+      <input id="joinCode" maxlength="5" placeholder="KOD" autocomplete="off" autocapitalize="characters">
+      <button id="btnJoin" style="flex:none">Katıl</button>
+    </div>
+    <div class="err" id="menuErr"></div>
+    <div class="divider">diğer</div>
+    <div class="row">
+      <button id="btnLocal">Aynı cihazda oyna</button>
+      <button id="btnRules1">Kurallar</button>
+    </div>
+  </div>
+</section>
+
+<!-- BEKLEME -->
+<section class="screen" id="wait">
+  <div class="card">
+    <h1 style="font-size:22px">Oda hazır</h1>
+    <p class="sub" id="waitText"><span class="spinner"></span>Sunucuya bağlanılıyor…</p>
+    <div class="code" id="roomCode">-----</div>
+    <div class="link" id="roomLink"></div>
+    <div class="row">
+      <button class="primary" id="btnShare">Linki paylaş</button>
+      <button id="btnCopy">Kopyala</button>
+    </div>
+    <div class="err" id="waitErr"></div>
+    <button id="btnCancel">Vazgeç</button>
+  </div>
+</section>
+
+<!-- OYUN -->
+<section class="screen" id="game">
+  <div class="top">
+    <div class="chip" id="chip0"><span class="dot" style="background:var(--red)"></span>
+      <div><b id="name0">Kırmızı</b><small id="cnt0">0 hamle</small></div></div>
+    <div class="chip" id="chip1"><span class="dot" style="background:var(--blue)"></span>
+      <div><b id="name1">Mavi</b><small id="cnt1">0 hamle</small></div></div>
+  </div>
+  <div class="banner" id="banner"></div>
+  <div class="status" id="status"></div>
+  <div class="boardwrap" id="boardwrap"><svg id="board"></svg></div>
+  <div class="bottom">
+    <span id="emojiBar" style="display:contents">
+      <button class="emo" data-e="👍">👍</button>
+      <button class="emo" data-e="😂">😂</button>
+      <button class="emo" data-e="😮">😮</button>
+      <button class="emo" data-e="😤">😤</button>
+    </span>
+    <button id="btnRules2">Kurallar</button>
+    <button id="btnRematch">Yeni oyun</button>
+    <button id="btnMenu">Menü</button>
+  </div>
+</section>
+
+<!-- KURALLAR -->
+<div class="overlay" id="rulesOv">
+  <div class="card rules">
+    <h1 style="font-size:22px">Nasıl oynanır?</h1>
+    <h3>Amaç</h3>
+    <p>Her oyuncunun 10 taşı var. Taşlarını tahtanın tam karşısındaki üçgene (rakibin başladığı yere)
+      ilk taşıyan oyuncu kazanır.</p>
+    <h3>Sırayla oynanır</h3>
+    <p>Her turda <b>bir taş</b> oynatılır. İki çeşit hamle var:</p>
+    <ul>
+      <li><b>Adım:</b> Taşı yanındaki boş deliğe kaydır (6 yön).</li>
+      <li><b>Atlama:</b> Hemen yanındaki bir taşın (seninki ya da rakibinki fark etmez) üzerinden
+        atlayıp arkasındaki boş deliğe kon. Atlanan taş tahtadan <b>alınmaz</b>.</li>
+      <li><b>Zincirleme atlama:</b> Atladığın yerden yine atlayabiliyorsan aynı turda devam edebilirsin.
+        İstediğin yerde durabilirsin.</li>
+      <li>Adım ile atlama aynı turda birleştirilemez.</li>
+    </ul>
+    <h3>Bu oyunda</h3>
+    <ul>
+      <li>Taşına dokun: gidebileceği tüm yerler sarı yanar. Sarı deliğe dokun, taş oraya (zincirli atlamalar dahil) gider.</li>
+      <li>Kenardaki 4 boş üçgenin içinden atlayarak geçebilirsin ama hamleyi orada bitiremezsin.</li>
+      <li><b>Engelleme kuralı:</b> Rakip 30 hamleden sonra hâlâ kendi üçgeninde taş bırakıyorsa ve
+        hedef üçgenin geri kalanını sen doldurduysan kazanırsın. (Rakibin kenara taş saklayıp seni kilitlemesini önler.)</li>
+      <li>Hiç hamlesi kalmayan oyuncunun sırası otomatik geçer.</li>
+      <li>Kırmızı = odayı kuran, Mavi = katılan. Rövanşta ilk hamle sırası değişir.</li>
+    </ul>
+    <h3>İpucu</h3>
+    <p>Taşlarını "merdiven" gibi dizip uzun zincirleme atlamalar kurmak oyunu kazandırır.
+      Arkada taş unutma — son taşı taşımak çok tur sürer.</p>
+    <button class="primary" id="btnRulesClose">Anladım</button>
+  </div>
+</div>
+
+<!-- KAZANAN -->
+<div class="overlay" id="winOv">
+  <div class="card">
+    <div class="win" id="winText"></div>
+    <p class="sub" id="winSub" style="text-align:center"></p>
+    <button class="primary" id="btnWinRematch">Rövanş</button>
+    <button id="btnWinClose">Tahtaya bak</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- Tahta geometrisi (cube/axial hex koordinat) ----------
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]];
+const K = (q,r) => q + "," + r;
+const P = k => k.split(",").map(Number);
+const CELLS = [];
+for (let q=-8; q<=8; q++) for (let r=-8; r<=8; r++) {
+  const s = -q-r;
+  if ((q<=4 && r<=4 && s<=4) || (q>=-4 && r>=-4 && s>=-4)) CELLS.push(K(q,r));
+}
+const CELLSET = new Set(CELLS);
+function zone(k){
+  const [q,r] = P(k), s = -q-r;
+  if (r > 4) return "h0";          // kirmizinin evi (alt)
+  if (r < -4) return "h1";         // mavinin evi (ust)
+  if (q>4 || q<-4 || s>4 || s<-4) return "n";   // bos kenar ucgenleri
+  return "c";
+}
+const HOME = [CELLS.filter(k=>zone(k)==="h0"), CELLS.filter(k=>zone(k)==="h1")];
+const TARGET = [HOME[1], HOME[0]];
+const owner = id => id < 10 ? 0 : 1;
+const COLORS = ["Kırmızı","Mavi"];
+const BLOCK_RULE_MOVES = 30;
+
+// ---------- Oyun kurallari ----------
+function newState(starter){
+  return {pos:[...HOME[0], ...HOME[1]], turn:starter, starter, seq:0, moves:[0,0], winner:null, last:null, passed:null};
+}
+function occMap(st){ const m = new Map(); st.pos.forEach((k,i)=>m.set(k,i)); return m; }
+
+// Bir tasin gidebilecegi tum yerler: hedef -> yol
+function legalMoves(st, id){
+  const occ = occMap(st), from = st.pos[id], res = new Map();
+  occ.delete(from);
+  const [q,r] = P(from);
+  for (const [dq,dr] of DIRS){
+    const n = K(q+dq, r+dr);
+    if (CELLSET.has(n) && !occ.has(n) && zone(n) !== "n") res.set(n, [from, n]);
+  }
+  const parent = new Map([[from, null]]), queue = [from];
+  while (queue.length){
+    const c = queue.shift(), [cq,cr] = P(c);
+    for (const [dq,dr] of DIRS){
+      const over = K(cq+dq, cr+dr), land = K(cq+2*dq, cr+2*dr);
+      if (CELLSET.has(land) && occ.has(over) && !occ.has(land) && !parent.has(land)){
+        parent.set(land, c); queue.push(land);
+      }
+    }
+  }
+  for (const k of parent.keys()){
+    if (k === from || res.has(k) || zone(k) === "n") continue;
+    const path = [];
+    for (let c = k; c !== null; c = parent.get(c)) path.unshift(c);
+    res.set(k, path);
+  }
+  return res;
+}
+function hasAnyMove(st, pl){
+  for (let id=pl*10; id<pl*10+10; id++) if (legalMoves(st,id).size) return true;
+  return false;
+}
+function hasWon(st, pl){
+  const occ = occMap(st), tgt = TARGET[pl];
+  const mine = tgt.filter(k => occ.has(k) && owner(occ.get(k)) === pl).length;
+  if (mine === 10) return true;
+  const full = tgt.every(k => occ.has(k));
+  return full && mine > 0 && st.moves[1-pl] >= BLOCK_RULE_MOVES;
+}
+function applyMove(st, id, to, path){
+  const pl = owner(id);
+  st.pos[id] = to; st.moves[pl]++; st.seq++; st.last = {id, path}; st.passed = null;
+  if (hasWon(st, pl)) { st.winner = pl; return; }
+  if (hasWon(st, 1-pl)) { st.winner = 1-pl; return; }
+  st.turn = 1-pl;
+  if (!hasAnyMove(st, st.turn)) { st.passed = st.turn; st.turn = pl; }
+}
+
+// ---------- Cizim ----------
+const S = 10, SQ3 = Math.sqrt(3);
+const svg = document.getElementById("board");
+const NS = "http://www.w3.org/2000/svg";
+let flip = false;
+function xy(k){
+  const [q,r] = P(k);
+  const x = S*SQ3*(q + r/2), y = S*1.5*r;
+  return flip ? [-x,-y] : [x,y];
+}
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const a in attrs) e.setAttribute(a, attrs[a]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function cornerTriangle(cells){
+  const set = new Set(cells);
+  const corners = cells.filter(k => {
+    const [q,r] = P(k);
+    return DIRS.filter(([dq,dr]) => set.has(K(q+dq,r+dr))).length === 2;
+  }).map(xy);
+  const cx = corners.reduce((a,p)=>a+p[0],0)/3, cy = corners.reduce((a,p)=>a+p[1],0)/3;
+  return corners.map(([x,y]) => [cx+(x-cx)*1.62, cy+(y-cy)*1.62]);
+}
+let layerTint, layerHoles, layerOver, layerPieces, pieceEls = [];
+function buildBoard(){
+  svg.innerHTML = "";
+  const pts = CELLS.map(xy);
+  const pad = S*1.6;
+  const minX = Math.min(...pts.map(p=>p[0]))-pad, maxX = Math.max(...pts.map(p=>p[0]))+pad;
+  const minY = Math.min(...pts.map(p=>p[1]))-pad, maxY = Math.max(...pts.map(p=>p[1]))+pad;
+  svg.setAttribute("viewBox", `${minX} ${minY} ${maxX-minX} ${maxY-minY}`);
+  const defs = el("defs", {}, svg);
+  [["g0","#ff8e91","#c8282e","#8e1418"],["g1","#8fb4ff","#2f63e0","#16348f"]].forEach(([id,a,b,c])=>{
+    const g = el("radialGradient", {id, cx:"35%", cy:"30%", r:"75%"}, defs);
+    el("stop", {offset:"0%","stop-color":a}, g);
+    el("stop", {offset:"55%","stop-color":b}, g);
+    el("stop", {offset:"100%","stop-color":c}, g);
+  });
+  // yildiz zemin: iki buyuk ucgen
+  const big = [[[4,-8],[4,4],[-8,4]], [[-4,8],[-4,-4],[8,-4]]].map(tri => {
+    const p = tri.map(([q,r]) => xy(K(q,r)));
+    return p.map(([x,y]) => [x*1.13, y*1.13].join(",")).join(" ");
+  });
+  big.forEach(p => el("polygon", {points:p, fill:"#8b6a3e", stroke:"#8b6a3e", "stroke-width":S*1.1, "stroke-linejoin":"round"}, svg));
+  big.forEach(p => el("polygon", {points:p, fill:"var(--board)"}, svg));
+  layerTint = el("g", {}, svg);
+  [["h0","rgba(229,72,77,.28)"],["h1","rgba(62,123,250,.28)"]].forEach(([z,c])=>{
+    const tri = cornerTriangle(CELLS.filter(k=>zone(k)===z));
+    el("polygon", {points:tri.map(p=>p.join(",")).join(" "), fill:c, stroke:c, "stroke-width":S*.9, "stroke-linejoin":"round"}, layerTint);
+  });
+  layerHoles = el("g", {}, svg);
+  for (const k of CELLS){
+    const [x,y] = xy(k);
+    el("circle", {cx:x, cy:y, r:S*0.3, class:"hole"}, layerHoles);
+  }
+  layerOver = el("g", {}, svg);
+  layerPieces = el("g", {}, svg);
+  pieceEls = [];
+  for (let id=0; id<20; id++){
+    const g = el("g", {class:"pc", "data-id":id}, layerPieces);
+    el("circle", {r:S*0.46, fill:`url(#g${owner(id)})`, stroke:"rgba(0,0,0,.35)", "stroke-width":0.6}, g);
+    el("circle", {cx:-S*0.14, cy:-S*0.16, r:S*0.12, fill:"rgba(255,255,255,.45)"}, g);
+    el("circle", {r:S*0.62, class:"ring"}, g);
+    el("circle", {r:S*0.7, fill:"transparent"}, g);  // buyuk dokunma alani
+    pieceEls.push(g);
+  }
+}
+function placePiece(id, k){
+  const [x,y] = xy(k);
+  pieceEls[id].style.transform = `translate(${x}px,${y}px)`;
+}
+
+// ---------- Uygulama durumu ----------
+let mode = null;        // "local" | "host" | "guest"
+let me = 0;             // online modda benim rengim
+let st = null;
+let selected = null, dests = new Map(), busy = false;
+const $ = id => document.getElementById(id);
+
+function show(id){ document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id===id)); }
+function myTurn(){ return st && st.winner === null && (mode === "local" || st.turn === me); }
+
+function render(){
+  // taslar
+  st.pos.forEach((k,id) => {
+    placePiece(id, k);
+    const canMove = myTurn() && !busy && owner(id) === st.turn;
+    pieceEls[id].classList.toggle("mov", canMove);
+    pieceEls[id].classList.toggle("sel", selected === id);
+  });
+  // son hamle izi + hedefler
+  layerOver.innerHTML = "";
+  if (st.last){
+    const pts = st.last.path.map(xy);
+    el("polyline", {points:pts.map(p=>p.join(",")).join(" "), class:"lastpath"}, layerOver);
+    el("circle", {cx:pts[0][0], cy:pts[0][1], r:S*0.42, class:"lastfrom"}, layerOver);
+  }
+  for (const k of dests.keys()){
+    const [x,y] = xy(k);
+    el("circle", {cx:x, cy:y, r:S*0.38, class:"dest", "data-k":k}, layerOver);
+    el("circle", {cx:x, cy:y, r:S*0.8, class:"hit", "data-k":k, style:"cursor:pointer"}, layerOver);
+  }
+  // ust bilgi
+  [0,1].forEach(p => {
+    $("chip"+p).classList.toggle("turn", st.winner === null && st.turn === p);
+    $("cnt"+p).textContent = st.moves[p] + " hamle";
+    $("name"+p).textContent = COLORS[p] + (mode !== "local" ? (p === me ? " (Sen)" : " (Rakip)") : "");
+  });
+  const s = $("status");
+  s.classList.toggle("mine", myTurn());
+  if (st.winner !== null) s.textContent = COLORS[st.winner] + " kazandı!";
+  else if (mode === "local") s.textContent = "Sıra: " + COLORS[st.turn];
+  else s.textContent = st.turn === me ? "Senin sıran" : "Rakibin sırası…";
+  if (st.passed !== null) s.textContent += ` — ${COLORS[st.passed]} hamle yapamadı, sıra geçti`;
+  $("btnRematch").textContent = st.winner !== null ? "Rövanş" : "Yeni oyun";
+  $("emojiBar").style.display = mode === "local" ? "none" : "contents";
+}
+
+async function animateMove(id, path){
+  busy = true;
+  for (let i=1; i<path.length; i++){
+    placePiece(id, path[i]);
+    tick();
+    await new Promise(r => setTimeout(r, 190));
+  }
+  busy = false;
+}
+
+async function doMove(id, to, fromNet){
+  const moves = legalMoves(st, id);
+  const path = moves.get(to);
+  if (!path || owner(id) !== st.turn || st.winner !== null) return false;
+  selected = null; dests = new Map();
+  applyMove(st, id, to, path);
+  st.pos[id] = path[0];          // animasyon icin tasi baslangicta tut
+  render();
+  st.pos[id] = to;
+  await animateMove(id, path);
+  render();
+  saveHost();
+  if (fromNet && mode !== "local" && st.turn === me && st.winner === null) notifyTurn();
+  if (st.winner !== null) showWin();
+  return true;
+}
+
+svg.addEventListener("click", e => {
+  if (!myTurn() || busy) return;
+  const destEl = e.target.closest("[data-k]");
+  if (destEl && selected !== null){
+    const id = selected, to = destEl.dataset.k;
+    const seq = st.seq;
+    doMove(id, to, false).then(ok => { if (ok && mode !== "local") send({t:"move", id, to, seq}); });
+    return;
+  }
+  const pc = e.target.closest(".pc");
+  if (pc){
+    const id = +pc.dataset.id;
+    if (owner(id) !== st.turn) return;
+    if (selected === id){ selected = null; dests = new Map(); }
+    else { selected = id; dests = legalMoves(st, id); }
+    render();
+    return;
+  }
+  selected = null; dests = new Map(); render();
+});
+
+// ---------- Ses / titresim ----------
+let actx = null;
+function tick(){
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 620; o.type = "triangle";
+    g.gain.setValueAtTime(0.08, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.09);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.1);
+  } catch (err) { console.warn("ses calinamadi", err); }
+}
+function notifyTurn(){
+  if (navigator.vibrate) navigator.vibrate(60);
+  if (document.hidden) document.title = "🔔 Senin sıran — Çin Daması";
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = "Çin Daması — İki Kişilik Online"; });
+
+// ---------- Kazanan ----------
+function showWin(){
+  const iWon = mode === "local" || st.winner === me;
+  $("winText").textContent = mode === "local" ? `${COLORS[st.winner]} kazandı! 🎉` : (iWon ? "Kazandın! 🎉" : "Kaybettin 😅");
+  $("winSub").textContent = `${COLORS[st.winner]} ${st.moves[st.winner]} hamlede bitirdi.`;
+  $("winOv").classList.add("on");
+}
+$("btnWinClose").onclick = () => $("winOv").classList.remove("on");
+$("btnWinRematch").onclick = () => { $("winOv").classList.remove("on"); rematch(); };
+$("btnRematch").onclick = () => {
+  if (st.winner === null && !confirm("Oyun bitmedi. Yeni oyuna başlansın mı?")) return;
+  rematch();
+};
+function rematch(){
+  if (mode === "guest"){ send({t:"rematch"}); return; }
+  st = newState(1 - st.starter);
+  selected = null; dests = new Map();
+  render(); saveHost();
+  if (mode === "host") send({t:"state", st});
+}
+
+// ---------- Kurallar ----------
+$("btnRules1").onclick = $("btnRules2").onclick = () => $("rulesOv").classList.add("on");
+$("btnRulesClose").onclick = () => $("rulesOv").classList.remove("on");
+
+// ---------- Ayni cihaz ----------
+$("btnLocal").onclick = () => {
+  mode = "local"; me = 0; flip = false;
+  st = newState(0);
+  startGame();
+};
+function startGame(){
+  selected = null; dests = new Map();
+  buildBoard(); render(); show("game");
+}
+$("btnMenu").onclick = () => {
+  if (mode !== "local" && !confirm("Menüye dönersen bağlantı kapanır. Emin misin?")) return;
+  location.href = location.pathname;
+};
+
+// ---------- Online (PeerJS, WebRTC) ----------
+const PREFIX = "cindamasi-v1-";
+const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+let peer = null, conn = null, roomCode = null, retryTimer = null;
+const randCode = () => Array.from({length:5}, () => ALPHA[Math.floor(Math.random()*ALPHA.length)]).join("");
+const joinLink = code => location.origin + location.pathname + "?oda=" + code;
+
+function send(msg){ if (conn && conn.open) conn.send(msg); }
+function setBanner(text){ $("banner").textContent = text || ""; $("banner").classList.toggle("on", !!text); }
+function saveHost(){ if (mode === "host") localStorage.setItem("cd-host-" + roomCode, JSON.stringify(st)); }
+
+function hostRoom(code){
+  mode = "host"; me = 0; flip = false; roomCode = code;
+  const saved = localStorage.getItem("cd-host-" + code);
+  st = saved ? JSON.parse(saved) : newState(0);
+  history.replaceState(null, "", location.pathname + "?kur=" + code);
+  $("roomCode").textContent = code;
+  $("roomLink").textContent = joinLink(code);
+  $("waitErr").textContent = "";
+  $("waitText").innerHTML = '<span class="spinner"></span>Sunucuya bağlanılıyor…';
+  show("wait");
+  peer = new Peer(PREFIX + code, {debug:1});
+  peer.on("open", () => {
+    $("waitText").innerHTML = '<span class="spinner"></span>Arkadaşın bekleniyor… Linki ona gönder.';
+  });
+  peer.on("connection", c => {
+    c.on("open", () => {
+      if (conn && conn !== c) conn.close();
+      conn = c;
+      wireConn(c);
+      setBanner("");
+      send({t:"state", st});
+      if (!$("game").classList.contains("on")) startGame(); else render();
+    });
+  });
+  peer.on("disconnected", () => { if (!peer.destroyed) peer.reconnect(); });
+  peer.on("error", err => {
+    console.error("peer hatasi", err);
+    if (err.type === "unavailable-id" && !saved){ peer.destroy(); hostRoom(randCode()); return; }
+    if (err.type === "unavailable-id"){ $("waitErr").textContent = "Bu oda başka bir sekmede açık. O sekmeyi kapatıp yenile."; return; }
+    $("waitErr").textContent = "Bağlantı hatası: " + err.type;
+  });
+}
+
+function joinRoom(code){
+  mode = "guest"; me = 1; flip = true; roomCode = code;
+  $("menuErr").innerHTML = '<span class="spinner"></span>Odaya bağlanılıyor…';
+  peer = new Peer({debug:1});
+  peer.on("open", () => connectToHost());
+  peer.on("disconnected", () => { if (!peer.destroyed) peer.reconnect(); });
+  peer.on("error", err => {
+    console.error("peer hatasi", err);
+    if (err.type === "peer-unavailable"){
+      if (st){ scheduleRetry(); return; }
+      $("menuErr").textContent = "Oda bulunamadı. Kodu kontrol et ya da arkadaşının sayfası açık mı bak.";
+      return;
+    }
+    $("menuErr").textContent = "Bağlantı hatası: " + err.type;
+  });
+}
+function connectToHost(){
+  const c = peer.connect(PREFIX + roomCode, {reliable:true});
+  c.on("open", () => { conn = c; wireConn(c); setBanner(""); clearTimeout(retryTimer); });
+}
+function scheduleRetry(){
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { if (!conn || !conn.open) connectToHost(); }, 3000);
+}
+
+function wireConn(c){
+  c.on("data", onData);
+  c.on("close", () => {
+    if (conn !== c) return;
+    setBanner(mode === "host" ? "Rakibin bağlantısı koptu. Geri dönmesi bekleniyor…" : "Bağlantı koptu, yeniden bağlanılıyor…");
+    if (mode === "guest") scheduleRetry();
+  });
+  c.on("error", err => console.error("baglanti hatasi", err));
+}
+
+function onData(msg){
+  if (msg.t === "state"){
+    st = msg.st;
+    selected = null; dests = new Map();
+    $("winOv").classList.remove("on");
+    if (!$("game").classList.contains("on")) startGame(); else render();
+    if (st.winner !== null) showWin();
+    return;
+  }
+  if (msg.t === "move"){
+    if (msg.seq !== st.seq || busy){ resync(); return; }
+    doMove(msg.id, msg.to, true).then(ok => { if (!ok) resync(); });
+    return;
+  }
+  if (msg.t === "sync"){ if (mode === "host") send({t:"state", st}); return; }
+  if (msg.t === "rematch"){ if (mode === "host") rematch(); return; }
+  if (msg.t === "emoji"){ floatEmoji(msg.e, false); return; }
+}
+function resync(){ if (mode === "host") send({t:"state", st}); else send({t:"sync"}); }
+
+// emoji
+document.querySelectorAll(".emo").forEach(b => b.onclick = () => { send({t:"emoji", e:b.dataset.e}); floatEmoji(b.dataset.e, true); });
+function floatEmoji(e, mine){
+  const d = document.createElement("div");
+  d.className = "float"; d.textContent = e;
+  d.style.left = mine ? "18%" : "62%";
+  d.style.bottom = "20%";
+  $("boardwrap").appendChild(d);
+  setTimeout(() => d.remove(), 1900);
+}
+
+// menu baglantilari
+$("btnCreate").onclick = () => hostRoom(randCode());
+$("btnJoin").onclick = () => {
+  const code = $("joinCode").value.trim().toUpperCase();
+  if (code.length !== 5){ $("menuErr").textContent = "Kod 5 karakter olmalı."; return; }
+  history.replaceState(null, "", location.pathname + "?oda=" + code);
+  joinRoom(code);
+};
+$("joinCode").addEventListener("keydown", e => { if (e.key === "Enter") $("btnJoin").click(); });
+$("btnCancel").onclick = () => { if (peer) peer.destroy(); localStorage.removeItem("cd-host-" + roomCode); location.href = location.pathname; };
+$("btnCopy").onclick = async () => {
+  await navigator.clipboard.writeText(joinLink(roomCode));
+  $("btnCopy").textContent = "Kopyalandı ✓";
+  setTimeout(() => $("btnCopy").textContent = "Kopyala", 1500);
+};
+$("btnShare").onclick = async () => {
+  const url = joinLink(roomCode);
+  if (navigator.share){
+    try { await navigator.share({title:"Çin Daması", text:"Çin Daması oynayalım! Oda kodu: " + roomCode, url}); }
+    catch (err) { if (err.name !== "AbortError") throw err; }
+    return;
+  }
+  $("btnCopy").click();
+};
+
+// URL'den otomatik baslat
+const params = new URLSearchParams(location.search);
+if (typeof Peer === "undefined" && (params.get("oda") || params.get("kur"))){
+  $("menuErr").textContent = "Online bağlantı kütüphanesi yüklenemedi. İnternetini kontrol et.";
+} else if (params.get("oda")){
+  $("joinCode").value = params.get("oda").toUpperCase();
+  joinRoom(params.get("oda").toUpperCase());
+} else if (params.get("kur")){
+  hostRoom(params.get("kur").toUpperCase());
+}
+</script>
+</body>
+</html>
