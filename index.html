@@ -145,14 +145,15 @@
   <div class="card rules">
     <h1 style="font-size:22px">Nasıl oynanır?</h1>
     <h3>Amaç</h3>
-    <p>8x8 dama tahtasında oynanır. Her oyuncunun 10 taşı kendi köşesinde merdiven şeklinde (4-3-2-1) dizilidir.
+    <p>8x8 dama tahtasında oynanır. Her oyuncunun 9 taşı kendi köşesinde 3x3 kare şeklinde dizilidir.
       Taşlarını tam karşı köşeye (rakibin başladığı yere) ilk taşıyan oyuncu kazanır.</p>
     <h3>Sırayla oynanır</h3>
     <p>Her turda <b>bir taş</b> oynatılır. İki çeşit hamle var:</p>
     <ul>
-      <li><b>Adım:</b> Taşı yanındaki boş kareye kaydır. 8 yöne de gidebilir: ileri, geri, yana ve çapraz.</li>
+      <li><b>Adım:</b> Taşı yanındaki boş kareye kaydır. Taşlar <b>sadece ileri ya da sağa</b> gider
+        (kendi tarafından bakınca). Geri, sola ve çapraz gidilmez.</li>
       <li><b>Atlama:</b> Hemen yanındaki bir taşın (seninki ya da rakibinki fark etmez) üzerinden
-        atlayıp arkasındaki boş kareye kon. Atlanan taş tahtadan <b>alınmaz</b>.</li>
+        atlayıp arkasındaki boş kareye kon. Atlama da sadece ileri ya da sağa olur. Atlanan taş tahtadan <b>alınmaz</b>.</li>
       <li><b>Zincirleme atlama:</b> Atladığın yerden yine atlayabiliyorsan aynı turda devam edebilirsin.
         İstediğin yerde durabilirsin.</li>
       <li>Adım ile atlama aynı turda birleştirilemez.</li>
@@ -164,12 +165,16 @@
       <li>Rakibin son hamlesinin çıktığı ve vardığı kare kesik çizgiyle işaretlenir.</li>
       <li><b>Engelleme kuralı:</b> Rakip 30 hamleden sonra hâlâ kendi köşesinde taş bırakıyorsa ve
         hedef köşenin geri kalanını sen doldurduysan kazanırsın. (Rakibin köşede taş saklayıp seni kilitlemesini önler.)</li>
-      <li>Hiç hamlesi kalmayan oyuncunun sırası otomatik geçer.</li>
+      <li>Hiç hamlesi kalmayan oyuncunun sırası otomatik geçer. İki tarafın da hamlesi kalmazsa
+        hedefe daha çok taş sokan kazanır, eşitse berabere biter.</li>
       <li>Kırmızı = odayı kuran, Mavi = katılan. Rövanşta ilk hamle sırası değişir.</li>
     </ul>
     <h3>İpucu</h3>
     <p>Taşlarını "merdiven" gibi dizip uzun zincirleme atlamalar kurmak oyunu kazandırır.
       Arkada taş unutma — son taşı taşımak çok tur sürer.</p>
+    <p><b>Dikkat:</b> Taşlar geri ya da sola dönemez. Hedef köşenin yanından geçip giden taş
+      (örneğin en üst sıraya köşenin solunda çıkan ya da en sağ sütuna köşenin altında inen)
+      oraya bir daha giremeyebilir.</p>
     <button class="primary" id="btnRulesClose">Anladım</button>
   </div>
 </div>
@@ -188,7 +193,10 @@
 "use strict";
 // ---------- Tahta geometrisi: 8x8 kare tahta (c = sutun, r = satir, r=0 ust) ----------
 const N = 8;
-const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+// Taslar sadece kendi bakisina gore ILERI veya SAGA gider (hedef koseye dogru).
+// Kirmizi (sol alt): ileri = yukari, sag = saga. Mavi (sag ust, tahtayi ters gorur): ileri = asagi, sag = sola.
+const DIRS = [[[0,-1],[1,0]], [[0,1],[-1,0]]];
+const PIECES = 9;
 const K = (c,r) => c + "," + r;
 const P = k => k.split(",").map(Number);
 const CELLS = [];
@@ -196,13 +204,14 @@ for (let r=0; r<N; r++) for (let c=0; c<N; c++) CELLS.push(K(c,r));
 const CELLSET = new Set(CELLS);
 function zone(k){
   const [c,r] = P(k);
-  if (c + (N-1-r) <= 3) return "h0";   // kirmizinin evi: sol alt kose (4-3-2-1 merdiven)
-  if ((N-1-c) + r <= 3) return "h1";   // mavinin evi: sag ust kose
+  if (c <= 2 && r >= N-3) return "h0";   // kirmizinin evi: sol alt 3x3
+  if (c >= N-3 && r <= 2) return "h1";   // mavinin evi: sag ust 3x3
   return "c";
 }
 const HOME = [CELLS.filter(k=>zone(k)==="h0"), CELLS.filter(k=>zone(k)==="h1")];
 const TARGET = [HOME[1], HOME[0]];
-const owner = id => id < 10 ? 0 : 1;
+const owner = id => id < PIECES ? 0 : 1;
+const DRAW = 2;
 const COLORS = ["Kırmızı","Mavi"];
 const BLOCK_RULE_MOVES = 30;
 
@@ -214,17 +223,17 @@ function occMap(st){ const m = new Map(); st.pos.forEach((k,i)=>m.set(k,i)); ret
 
 // Bir tasin gidebilecegi tum yerler: hedef -> yol
 function legalMoves(st, id){
-  const occ = occMap(st), from = st.pos[id], res = new Map();
+  const occ = occMap(st), from = st.pos[id], res = new Map(), dirs = DIRS[owner(id)];
   occ.delete(from);
   const [q,r] = P(from);
-  for (const [dq,dr] of DIRS){
+  for (const [dq,dr] of dirs){
     const n = K(q+dq, r+dr);
     if (CELLSET.has(n) && !occ.has(n)) res.set(n, [from, n]);
   }
   const parent = new Map([[from, null]]), queue = [from];
   while (queue.length){
     const c = queue.shift(), [cq,cr] = P(c);
-    for (const [dq,dr] of DIRS){
+    for (const [dq,dr] of dirs){
       const over = K(cq+dq, cr+dr), land = K(cq+2*dq, cr+2*dr);
       if (CELLSET.has(land) && occ.has(over) && !occ.has(land) && !parent.has(land)){
         parent.set(land, c); queue.push(land);
@@ -240,13 +249,13 @@ function legalMoves(st, id){
   return res;
 }
 function hasAnyMove(st, pl){
-  for (let id=pl*10; id<pl*10+10; id++) if (legalMoves(st,id).size) return true;
+  for (let id=pl*PIECES; id<(pl+1)*PIECES; id++) if (legalMoves(st,id).size) return true;
   return false;
 }
 function hasWon(st, pl){
   const occ = occMap(st), tgt = TARGET[pl];
   const mine = tgt.filter(k => occ.has(k) && owner(occ.get(k)) === pl).length;
-  if (mine === 10) return true;
+  if (mine === PIECES) return true;
   const full = tgt.every(k => occ.has(k));
   return full && mine > 0 && st.moves[1-pl] >= BLOCK_RULE_MOVES;
 }
@@ -256,7 +265,13 @@ function applyMove(st, id, to, path){
   if (hasWon(st, pl)) { st.winner = pl; return; }
   if (hasWon(st, 1-pl)) { st.winner = 1-pl; return; }
   st.turn = 1-pl;
-  if (!hasAnyMove(st, st.turn)) { st.passed = st.turn; st.turn = pl; }
+  if (hasAnyMove(st, st.turn)) return;
+  st.passed = st.turn; st.turn = pl;
+  if (hasAnyMove(st, pl)) return;
+  // iki tarafin da hamlesi yok: hedefe daha cok tas sokan kazanir, esitse berabere
+  const inTarget = p => { const occ = occMap(st); return TARGET[p].filter(k => occ.has(k) && owner(occ.get(k)) === p).length; };
+  const a = inTarget(0), b = inTarget(1);
+  st.winner = a === b ? DRAW : (a > b ? 0 : 1);
 }
 
 // ---------- Cizim ----------
@@ -299,7 +314,7 @@ function buildBoard(){
   layerOver = el("g", {"pointer-events":"none"}, svg);
   layerPieces = el("g", {}, svg);
   pieceEls = [];
-  for (let id=0; id<20; id++){
+  for (let id=0; id<2*PIECES; id++){
     const g = el("g", {class:"pc", "data-id":id}, layerPieces);
     el("circle", {r:S*0.38, fill:`url(#g${owner(id)})`, stroke:"rgba(0,0,0,.4)", "stroke-width":0.5}, g);
     el("circle", {cx:-S*0.12, cy:-S*0.13, r:S*0.1, fill:"rgba(255,255,255,.45)"}, g);
@@ -348,7 +363,8 @@ function render(){
   });
   const s = $("status");
   s.classList.toggle("mine", myTurn());
-  if (st.winner !== null) s.textContent = COLORS[st.winner] + " kazandı!";
+  if (st.winner === DRAW) s.textContent = "Berabere — iki tarafın da hamlesi kalmadı";
+  else if (st.winner !== null) s.textContent = COLORS[st.winner] + " kazandı!";
   else if (mode === "local") s.textContent = "Sıra: " + COLORS[st.turn];
   else s.textContent = st.turn === me ? "Senin sıran" : "Rakibin sırası…";
   if (st.passed !== null) s.textContent += ` — ${COLORS[st.passed]} hamle yapamadı, sıra geçti`;
@@ -427,6 +443,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) docu
 
 // ---------- Kazanan ----------
 function showWin(){
+  if (st.winner === DRAW){
+    $("winText").textContent = "Berabere 🤝";
+    $("winSub").textContent = "İki tarafın da hamlesi kalmadı, hedefe eşit sayıda taş girdi.";
+    $("winOv").classList.add("on");
+    return;
+  }
   const iWon = mode === "local" || st.winner === me;
   $("winText").textContent = mode === "local" ? `${COLORS[st.winner]} kazandı! 🎉` : (iWon ? "Kazandın! 🎉" : "Kaybettin 😅");
   $("winSub").textContent = `${COLORS[st.winner]} ${st.moves[st.winner]} hamlede bitirdi.`;
@@ -466,7 +488,7 @@ $("btnMenu").onclick = () => {
 };
 
 // ---------- Online (PeerJS, WebRTC) ----------
-const PREFIX = "cindamasi-v2-";
+const PREFIX = "cindamasi-v3-";
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let peer = null, conn = null, roomCode = null, retryTimer = null;
 const randCode = () => Array.from({length:5}, () => ALPHA[Math.floor(Math.random()*ALPHA.length)]).join("");
@@ -474,11 +496,11 @@ const joinLink = code => location.origin + location.pathname + "?oda=" + code;
 
 function send(msg){ if (conn && conn.open) conn.send(msg); }
 function setBanner(text){ $("banner").textContent = text || ""; $("banner").classList.toggle("on", !!text); }
-function saveHost(){ if (mode === "host") localStorage.setItem("cd2-host-" + roomCode, JSON.stringify(st)); }
+function saveHost(){ if (mode === "host") localStorage.setItem("cd3-host-" + roomCode, JSON.stringify(st)); }
 
 function hostRoom(code){
   mode = "host"; me = 0; flip = false; roomCode = code;
-  const saved = localStorage.getItem("cd2-host-" + code);
+  const saved = localStorage.getItem("cd3-host-" + code);
   st = saved ? JSON.parse(saved) : newState(0);
   history.replaceState(null, "", location.pathname + "?kur=" + code);
   $("roomCode").textContent = code;
@@ -584,7 +606,7 @@ $("btnJoin").onclick = () => {
   joinRoom(code);
 };
 $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter") $("btnJoin").click(); });
-$("btnCancel").onclick = () => { if (peer) peer.destroy(); localStorage.removeItem("cd2-host-" + roomCode); location.href = location.pathname; };
+$("btnCancel").onclick = () => { if (peer) peer.destroy(); localStorage.removeItem("cd3-host-" + roomCode); location.href = location.pathname; };
 $("btnCopy").onclick = async () => {
   await navigator.clipboard.writeText(joinLink(roomCode));
   $("btnCopy").textContent = "Kopyalandı ✓";

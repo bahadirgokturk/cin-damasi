@@ -8,8 +8,8 @@ Kurulum gerektirmez, tek bir `index.html` dosyasıdır ve GitHub Pages'te çalı
 2. Arkadaşı linke tıklar (ya da 5 harfli kodu girer) ve oyun başlar.
 3. Taşına dokun, sonra gitmek istediğin kareye dokun (gidilebilecek yerler gösterilmez).
 
-8x8 dama tahtasında, her oyuncunun 10 taşı karşılıklı köşelerde. Taşlar 8 yöne adım atar ya da
-yanındaki taşın üzerinden zincirleme atlar (Halma kuralı).
+8x8 dama tahtasında, her oyuncunun 9 taşı karşılıklı köşelerde 3x3 kare halinde. Taşlar sadece ileri ya da sağa adım atar ya da
+yanındaki taşın üzerinden (yine ileri ya da sağa) zincirleme atlar.
 
 Kuralların tamamı oyunun içindeki **Kurallar** düğmesinde.
 
