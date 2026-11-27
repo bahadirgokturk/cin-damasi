@@ -10,7 +10,7 @@
 <style>
   :root{
     --bg:#141925; --panel:#1d2433; --line:#2c3549; --text:#eef1f7; --muted:#97a1b6;
-    --red:#e5484d; --blue:#3e7bfa; --gold:#f5c451; --board:#ecdcb8; --hole:#bfa77c;
+    --red:#e5484d; --blue:#3e7bfa; --gold:#f5c451;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
@@ -56,16 +56,13 @@
   .banner.on{display:block}
   .boardwrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;position:relative}
   svg#board{width:min(100%,calc(100dvh - 190px));height:auto;max-height:calc(100dvh - 190px);touch-action:manipulation;user-select:none}
-  .hole{fill:var(--hole)}
-  .hit{fill:transparent;cursor:default}
-  .dest{fill:rgba(245,196,81,.35);stroke:var(--gold);stroke-width:1.6;cursor:pointer;animation:pulse 1.1s ease-in-out infinite}
-  @keyframes pulse{50%{fill:rgba(245,196,81,.6)}}
+  .status.bad{color:#ff8a8a}
+  .sq{cursor:pointer}
   .pc{transition:transform .17s ease-in-out}
   .pc.mov{cursor:pointer}
-  .pc.sel .ring{stroke:var(--gold);stroke-width:2.4}
+  .pc.sel .ring{stroke:var(--gold);stroke-width:1.4}
   .ring{fill:none;stroke:transparent}
-  .lastpath{fill:none;stroke:rgba(30,30,30,.35);stroke-width:1.6;stroke-dasharray:3 3;stroke-linecap:round}
-  .lastfrom{fill:none;stroke:rgba(30,30,30,.45);stroke-width:1.3}
+  .lastsq{fill:none;stroke:rgba(40,30,10,.55);stroke-width:0.7;stroke-dasharray:1.6 1.2}
   .bottom{width:min(640px,100%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .bottom button{padding:9px 12px;font-size:14px}
   .emo{font-size:20px;padding:6px 10px!important}
@@ -148,24 +145,25 @@
   <div class="card rules">
     <h1 style="font-size:22px">Nasıl oynanır?</h1>
     <h3>Amaç</h3>
-    <p>Her oyuncunun 10 taşı var. Taşlarını tahtanın tam karşısındaki üçgene (rakibin başladığı yere)
-      ilk taşıyan oyuncu kazanır.</p>
+    <p>8x8 dama tahtasında oynanır. Her oyuncunun 10 taşı kendi köşesinde merdiven şeklinde (4-3-2-1) dizilidir.
+      Taşlarını tam karşı köşeye (rakibin başladığı yere) ilk taşıyan oyuncu kazanır.</p>
     <h3>Sırayla oynanır</h3>
     <p>Her turda <b>bir taş</b> oynatılır. İki çeşit hamle var:</p>
     <ul>
-      <li><b>Adım:</b> Taşı yanındaki boş deliğe kaydır (6 yön).</li>
+      <li><b>Adım:</b> Taşı yanındaki boş kareye kaydır. 8 yöne de gidebilir: ileri, geri, yana ve çapraz.</li>
       <li><b>Atlama:</b> Hemen yanındaki bir taşın (seninki ya da rakibinki fark etmez) üzerinden
-        atlayıp arkasındaki boş deliğe kon. Atlanan taş tahtadan <b>alınmaz</b>.</li>
+        atlayıp arkasındaki boş kareye kon. Atlanan taş tahtadan <b>alınmaz</b>.</li>
       <li><b>Zincirleme atlama:</b> Atladığın yerden yine atlayabiliyorsan aynı turda devam edebilirsin.
         İstediğin yerde durabilirsin.</li>
       <li>Adım ile atlama aynı turda birleştirilemez.</li>
     </ul>
     <h3>Bu oyunda</h3>
     <ul>
-      <li>Taşına dokun: gidebileceği tüm yerler sarı yanar. Sarı deliğe dokun, taş oraya (zincirli atlamalar dahil) gider.</li>
-      <li>Kenardaki 4 boş üçgenin içinden atlayarak geçebilirsin ama hamleyi orada bitiremezsin.</li>
-      <li><b>Engelleme kuralı:</b> Rakip 30 hamleden sonra hâlâ kendi üçgeninde taş bırakıyorsa ve
-        hedef üçgenin geri kalanını sen doldurduysan kazanırsın. (Rakibin kenara taş saklayıp seni kilitlemesini önler.)</li>
+      <li>Önce taşına, sonra gitmek istediğin kareye dokun. Gidilebilecek yerler gösterilmez, hamleyi sen bulursun.
+        Zincirleme atlamada sadece son kareye dokunman yeter, taş yolu kendisi atlar.</li>
+      <li>Rakibin son hamlesinin çıktığı ve vardığı kare kesik çizgiyle işaretlenir.</li>
+      <li><b>Engelleme kuralı:</b> Rakip 30 hamleden sonra hâlâ kendi köşesinde taş bırakıyorsa ve
+        hedef köşenin geri kalanını sen doldurduysan kazanırsın. (Rakibin köşede taş saklayıp seni kilitlemesini önler.)</li>
       <li>Hiç hamlesi kalmayan oyuncunun sırası otomatik geçer.</li>
       <li>Kırmızı = odayı kuran, Mavi = katılan. Rövanşta ilk hamle sırası değişir.</li>
     </ul>
@@ -188,21 +186,18 @@
 
 <script>
 "use strict";
-// ---------- Tahta geometrisi (cube/axial hex koordinat) ----------
-const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]];
-const K = (q,r) => q + "," + r;
+// ---------- Tahta geometrisi: 8x8 kare tahta (c = sutun, r = satir, r=0 ust) ----------
+const N = 8;
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const K = (c,r) => c + "," + r;
 const P = k => k.split(",").map(Number);
 const CELLS = [];
-for (let q=-8; q<=8; q++) for (let r=-8; r<=8; r++) {
-  const s = -q-r;
-  if ((q<=4 && r<=4 && s<=4) || (q>=-4 && r>=-4 && s>=-4)) CELLS.push(K(q,r));
-}
+for (let r=0; r<N; r++) for (let c=0; c<N; c++) CELLS.push(K(c,r));
 const CELLSET = new Set(CELLS);
 function zone(k){
-  const [q,r] = P(k), s = -q-r;
-  if (r > 4) return "h0";          // kirmizinin evi (alt)
-  if (r < -4) return "h1";         // mavinin evi (ust)
-  if (q>4 || q<-4 || s>4 || s<-4) return "n";   // bos kenar ucgenleri
+  const [c,r] = P(k);
+  if (c + (N-1-r) <= 3) return "h0";   // kirmizinin evi: sol alt kose (4-3-2-1 merdiven)
+  if ((N-1-c) + r <= 3) return "h1";   // mavinin evi: sag ust kose
   return "c";
 }
 const HOME = [CELLS.filter(k=>zone(k)==="h0"), CELLS.filter(k=>zone(k)==="h1")];
@@ -224,7 +219,7 @@ function legalMoves(st, id){
   const [q,r] = P(from);
   for (const [dq,dr] of DIRS){
     const n = K(q+dq, r+dr);
-    if (CELLSET.has(n) && !occ.has(n) && zone(n) !== "n") res.set(n, [from, n]);
+    if (CELLSET.has(n) && !occ.has(n)) res.set(n, [from, n]);
   }
   const parent = new Map([[from, null]]), queue = [from];
   while (queue.length){
@@ -237,7 +232,7 @@ function legalMoves(st, id){
     }
   }
   for (const k of parent.keys()){
-    if (k === from || res.has(k) || zone(k) === "n") continue;
+    if (k === from || res.has(k)) continue;
     const path = [];
     for (let c = k; c !== null; c = parent.get(c)) path.unshift(c);
     res.set(k, path);
@@ -265,14 +260,14 @@ function applyMove(st, id, to, path){
 }
 
 // ---------- Cizim ----------
-const S = 10, SQ3 = Math.sqrt(3);
+const S = 10;
 const svg = document.getElementById("board");
 const NS = "http://www.w3.org/2000/svg";
 let flip = false;
 function xy(k){
-  const [q,r] = P(k);
-  const x = S*SQ3*(q + r/2), y = S*1.5*r;
-  return flip ? [-x,-y] : [x,y];
+  const [c,r] = P(k);
+  const cc = flip ? N-1-c : c, rr = flip ? N-1-r : r;
+  return [(cc+0.5)*S, (rr+0.5)*S];
 }
 function el(tag, attrs, parent){
   const e = document.createElementNS(NS, tag);
@@ -280,23 +275,11 @@ function el(tag, attrs, parent){
   if (parent) parent.appendChild(e);
   return e;
 }
-function cornerTriangle(cells){
-  const set = new Set(cells);
-  const corners = cells.filter(k => {
-    const [q,r] = P(k);
-    return DIRS.filter(([dq,dr]) => set.has(K(q+dq,r+dr))).length === 2;
-  }).map(xy);
-  const cx = corners.reduce((a,p)=>a+p[0],0)/3, cy = corners.reduce((a,p)=>a+p[1],0)/3;
-  return corners.map(([x,y]) => [cx+(x-cx)*1.62, cy+(y-cy)*1.62]);
-}
-let layerTint, layerHoles, layerOver, layerPieces, pieceEls = [];
+let layerOver, layerPieces, pieceEls = [];
 function buildBoard(){
   svg.innerHTML = "";
-  const pts = CELLS.map(xy);
-  const pad = S*1.6;
-  const minX = Math.min(...pts.map(p=>p[0]))-pad, maxX = Math.max(...pts.map(p=>p[0]))+pad;
-  const minY = Math.min(...pts.map(p=>p[1]))-pad, maxY = Math.max(...pts.map(p=>p[1]))+pad;
-  svg.setAttribute("viewBox", `${minX} ${minY} ${maxX-minX} ${maxY-minY}`);
+  const pad = S*0.45;
+  svg.setAttribute("viewBox", `${-pad} ${-pad} ${N*S+2*pad} ${N*S+2*pad}`);
   const defs = el("defs", {}, svg);
   [["g0","#ff8e91","#c8282e","#8e1418"],["g1","#8fb4ff","#2f63e0","#16348f"]].forEach(([id,a,b,c])=>{
     const g = el("radialGradient", {id, cx:"35%", cy:"30%", r:"75%"}, defs);
@@ -304,32 +287,24 @@ function buildBoard(){
     el("stop", {offset:"55%","stop-color":b}, g);
     el("stop", {offset:"100%","stop-color":c}, g);
   });
-  // yildiz zemin: iki buyuk ucgen
-  const big = [[[4,-8],[4,4],[-8,4]], [[-4,8],[-4,-4],[8,-4]]].map(tri => {
-    const p = tri.map(([q,r]) => xy(K(q,r)));
-    return p.map(([x,y]) => [x*1.13, y*1.13].join(",")).join(" ");
-  });
-  big.forEach(p => el("polygon", {points:p, fill:"#8b6a3e", stroke:"#8b6a3e", "stroke-width":S*1.1, "stroke-linejoin":"round"}, svg));
-  big.forEach(p => el("polygon", {points:p, fill:"var(--board)"}, svg));
-  layerTint = el("g", {}, svg);
-  [["h0","rgba(229,72,77,.28)"],["h1","rgba(62,123,250,.28)"]].forEach(([z,c])=>{
-    const tri = cornerTriangle(CELLS.filter(k=>zone(k)===z));
-    el("polygon", {points:tri.map(p=>p.join(",")).join(" "), fill:c, stroke:c, "stroke-width":S*.9, "stroke-linejoin":"round"}, layerTint);
-  });
-  layerHoles = el("g", {}, svg);
+  // cerceve + kareler (koyu/acik dama deseni, evler hafif renkli)
+  el("rect", {x:-pad, y:-pad, width:N*S+2*pad, height:N*S+2*pad, rx:2, fill:"#6b4a26"}, svg);
+  const TINT = {h0:"rgba(229,72,77,.30)", h1:"rgba(62,123,250,.30)"};
   for (const k of CELLS){
-    const [x,y] = xy(k);
-    el("circle", {cx:x, cy:y, r:S*0.3, class:"hole"}, layerHoles);
+    const [c,r] = P(k), [x,y] = xy(k);
+    el("rect", {x:x-S/2, y:y-S/2, width:S, height:S, class:"sq", "data-k":k,
+      fill:(c+r)%2 ? "#b58863" : "#f0d9b5"}, svg);
+    if (TINT[zone(k)]) el("rect", {x:x-S/2, y:y-S/2, width:S, height:S, fill:TINT[zone(k)], "pointer-events":"none"}, svg);
   }
-  layerOver = el("g", {}, svg);
+  layerOver = el("g", {"pointer-events":"none"}, svg);
   layerPieces = el("g", {}, svg);
   pieceEls = [];
   for (let id=0; id<20; id++){
     const g = el("g", {class:"pc", "data-id":id}, layerPieces);
-    el("circle", {r:S*0.46, fill:`url(#g${owner(id)})`, stroke:"rgba(0,0,0,.35)", "stroke-width":0.6}, g);
-    el("circle", {cx:-S*0.14, cy:-S*0.16, r:S*0.12, fill:"rgba(255,255,255,.45)"}, g);
-    el("circle", {r:S*0.62, class:"ring"}, g);
-    el("circle", {r:S*0.7, fill:"transparent"}, g);  // buyuk dokunma alani
+    el("circle", {r:S*0.38, fill:`url(#g${owner(id)})`, stroke:"rgba(0,0,0,.4)", "stroke-width":0.5}, g);
+    el("circle", {cx:-S*0.12, cy:-S*0.13, r:S*0.1, fill:"rgba(255,255,255,.45)"}, g);
+    el("circle", {r:S*0.44, class:"ring"}, g);
+    el("rect", {x:-S/2, y:-S/2, width:S, height:S, fill:"transparent"}, g);  // tum kare dokunma alani
     pieceEls.push(g);
   }
 }
@@ -342,7 +317,7 @@ function placePiece(id, k){
 let mode = null;        // "local" | "host" | "guest"
 let me = 0;             // online modda benim rengim
 let st = null;
-let selected = null, dests = new Map(), busy = false;
+let selected = null, busy = false;
 const $ = id => document.getElementById(id);
 
 function show(id){ document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id===id)); }
@@ -356,17 +331,14 @@ function render(){
     pieceEls[id].classList.toggle("mov", canMove);
     pieceEls[id].classList.toggle("sel", selected === id);
   });
-  // son hamle izi + hedefler
+  // son hamlenin cikis ve varis karesi (rakibin ne oynadigi gorulsun diye)
   layerOver.innerHTML = "";
   if (st.last){
-    const pts = st.last.path.map(xy);
-    el("polyline", {points:pts.map(p=>p.join(",")).join(" "), class:"lastpath"}, layerOver);
-    el("circle", {cx:pts[0][0], cy:pts[0][1], r:S*0.42, class:"lastfrom"}, layerOver);
-  }
-  for (const k of dests.keys()){
-    const [x,y] = xy(k);
-    el("circle", {cx:x, cy:y, r:S*0.38, class:"dest", "data-k":k}, layerOver);
-    el("circle", {cx:x, cy:y, r:S*0.8, class:"hit", "data-k":k, style:"cursor:pointer"}, layerOver);
+    const path = st.last.path;
+    [path[0], path[path.length-1]].forEach(k => {
+      const [x,y] = xy(k);
+      el("rect", {x:x-S/2+0.6, y:y-S/2+0.6, width:S-1.2, height:S-1.2, class:"lastsq"}, layerOver);
+    });
   }
   // ust bilgi
   [0,1].forEach(p => {
@@ -398,7 +370,7 @@ async function doMove(id, to, fromNet){
   const moves = legalMoves(st, id);
   const path = moves.get(to);
   if (!path || owner(id) !== st.turn || st.winner !== null) return false;
-  selected = null; dests = new Map();
+  selected = null;
   applyMove(st, id, to, path);
   st.pos[id] = path[0];          // animasyon icin tasi baslangicta tut
   render();
@@ -411,25 +383,28 @@ async function doMove(id, to, fromNet){
   return true;
 }
 
+function flashStatus(text){
+  const s = $("status"), old = s.textContent;
+  s.textContent = text; s.classList.add("bad");
+  if (navigator.vibrate) navigator.vibrate([30,40,30]);
+  setTimeout(() => { s.classList.remove("bad"); if (s.textContent === text) s.textContent = old; }, 900);
+}
+
 svg.addEventListener("click", e => {
   if (!myTurn() || busy) return;
-  const destEl = e.target.closest("[data-k]");
-  if (destEl && selected !== null){
-    const id = selected, to = destEl.dataset.k;
-    const seq = st.seq;
-    doMove(id, to, false).then(ok => { if (ok && mode !== "local") send({t:"move", id, to, seq}); });
-    return;
-  }
   const pc = e.target.closest(".pc");
   if (pc){
     const id = +pc.dataset.id;
     if (owner(id) !== st.turn) return;
-    if (selected === id){ selected = null; dests = new Map(); }
-    else { selected = id; dests = legalMoves(st, id); }
+    selected = selected === id ? null : id;
     render();
     return;
   }
-  selected = null; dests = new Map(); render();
+  const sq = e.target.closest("[data-k]");
+  if (!sq || selected === null) return;
+  const id = selected, to = sq.dataset.k, seq = st.seq;
+  if (!legalMoves(st, id).has(to)){ flashStatus("Oraya gidemez"); return; }
+  doMove(id, to, false).then(ok => { if (ok && mode !== "local") send({t:"move", id, to, seq}); });
 });
 
 // ---------- Ses / titresim ----------
@@ -466,7 +441,7 @@ $("btnRematch").onclick = () => {
 function rematch(){
   if (mode === "guest"){ send({t:"rematch"}); return; }
   st = newState(1 - st.starter);
-  selected = null; dests = new Map();
+  selected = null;
   render(); saveHost();
   if (mode === "host") send({t:"state", st});
 }
@@ -482,7 +457,7 @@ $("btnLocal").onclick = () => {
   startGame();
 };
 function startGame(){
-  selected = null; dests = new Map();
+  selected = null;
   buildBoard(); render(); show("game");
 }
 $("btnMenu").onclick = () => {
@@ -491,7 +466,7 @@ $("btnMenu").onclick = () => {
 };
 
 // ---------- Online (PeerJS, WebRTC) ----------
-const PREFIX = "cindamasi-v1-";
+const PREFIX = "cindamasi-v2-";
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let peer = null, conn = null, roomCode = null, retryTimer = null;
 const randCode = () => Array.from({length:5}, () => ALPHA[Math.floor(Math.random()*ALPHA.length)]).join("");
@@ -499,11 +474,11 @@ const joinLink = code => location.origin + location.pathname + "?oda=" + code;
 
 function send(msg){ if (conn && conn.open) conn.send(msg); }
 function setBanner(text){ $("banner").textContent = text || ""; $("banner").classList.toggle("on", !!text); }
-function saveHost(){ if (mode === "host") localStorage.setItem("cd-host-" + roomCode, JSON.stringify(st)); }
+function saveHost(){ if (mode === "host") localStorage.setItem("cd2-host-" + roomCode, JSON.stringify(st)); }
 
 function hostRoom(code){
   mode = "host"; me = 0; flip = false; roomCode = code;
-  const saved = localStorage.getItem("cd-host-" + code);
+  const saved = localStorage.getItem("cd2-host-" + code);
   st = saved ? JSON.parse(saved) : newState(0);
   history.replaceState(null, "", location.pathname + "?kur=" + code);
   $("roomCode").textContent = code;
@@ -572,7 +547,7 @@ function wireConn(c){
 function onData(msg){
   if (msg.t === "state"){
     st = msg.st;
-    selected = null; dests = new Map();
+    selected = null;
     $("winOv").classList.remove("on");
     if (!$("game").classList.contains("on")) startGame(); else render();
     if (st.winner !== null) showWin();
@@ -609,7 +584,7 @@ $("btnJoin").onclick = () => {
   joinRoom(code);
 };
 $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter") $("btnJoin").click(); });
-$("btnCancel").onclick = () => { if (peer) peer.destroy(); localStorage.removeItem("cd-host-" + roomCode); location.href = location.pathname; };
+$("btnCancel").onclick = () => { if (peer) peer.destroy(); localStorage.removeItem("cd2-host-" + roomCode); location.href = location.pathname; };
 $("btnCopy").onclick = async () => {
   await navigator.clipboard.writeText(joinLink(roomCode));
   $("btnCopy").textContent = "Kopyalandı ✓";

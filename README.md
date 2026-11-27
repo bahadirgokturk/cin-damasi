@@ -6,7 +6,10 @@ Kurulum gerektirmez, tek bir `index.html` dosyasıdır ve GitHub Pages'te çalı
 ## Nasıl oynanır
 1. Bir kişi **Oda kur**'a basar ve çıkan linki arkadaşına gönderir.
 2. Arkadaşı linke tıklar (ya da 5 harfli kodu girer) ve oyun başlar.
-3. Taşına dokun, sarı yanan deliklerden birine dokun.
+3. Taşına dokun, sonra gitmek istediğin kareye dokun (gidilebilecek yerler gösterilmez).
+
+8x8 dama tahtasında, her oyuncunun 10 taşı karşılıklı köşelerde. Taşlar 8 yöne adım atar ya da
+yanındaki taşın üzerinden zincirleme atlar (Halma kuralı).
 
 Kuralların tamamı oyunun içindeki **Kurallar** düğmesinde.
 
